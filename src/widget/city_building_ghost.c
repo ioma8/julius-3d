@@ -144,10 +144,19 @@ static void draw_regular_building(building_type type, int image_id, int x, int y
 {
     if (building_is_farm(type)) {
         draw_building(image_id, x, y);
+        int image_offset;
+        switch (type) {
+            default:
+            case BUILDING_WHEAT_FARM: image_offset = 0; break;
+            case BUILDING_VEGETABLE_FARM: image_offset = 5; break;
+            case BUILDING_FRUIT_FARM: image_offset = 10; break;
+            case BUILDING_OLIVE_FARM: image_offset = 15; break;
+            case BUILDING_VINES_FARM: image_offset = 20; break;
+            case BUILDING_PIG_FARM: image_offset = 25; break;
+        }
         // fields
         for (int i = 4; i < 9; i++) {
-            image_draw_isometric_footprint(image_id + 1,
-                x + X_VIEW_OFFSETS[i], y + Y_VIEW_OFFSETS[i], COLOR_MASK_GREEN);
+            draw_building(image_id + 1 + image_offset, x + X_VIEW_OFFSETS[i], y + Y_VIEW_OFFSETS[i]);
         }
     } else if (type == BUILDING_WAREHOUSE) {
         draw_building(image_id, x, y);
@@ -342,32 +351,28 @@ static void draw_draggable_reservoir(const map_tile *tile, int x, int y)
 {
     int map_x = tile->x - 1;
     int map_y = tile->y - 1;
-    int blocked = 0;
-    if (building_construction_in_progress()) {
-        if (!building_construction_cost()) {
-            blocked = 1;
-        }
-    } else {
-        if (map_building_is_reservoir(map_x, map_y)) {
-            blocked = 0;
-        } else if (!map_tiles_are_clear(map_x, map_y, 3, TERRAIN_ALL)) {
-            blocked = 1;
-        }
+    int fully_blocked = 0;
+    if (building_construction_in_progress() && !building_construction_cost()) {
+        fully_blocked = 1;
     }
     if (city_finance_out_of_money()) {
-        blocked = 1;
+        fully_blocked = 1;
+    }
+    int blocked = fully_blocked;
+    int blocked_tiles[9];
+    int orientation_index = city_view_orientation() / 2;
+    if (!map_building_is_reservoir(map_x, map_y)) {
+        int grid_offset = tile->grid_offset + RESERVOIR_GRID_OFFSETS[orientation_index];
+        blocked += is_blocked_for_building(grid_offset, 9, blocked_tiles);
     }
     int draw_later = 0;
     int x_start, y_start, offset;
     int has_water = map_terrain_exists_tile_in_area_with_type(map_x - 1, map_y - 1, 5, TERRAIN_WATER);
-    int orientation_index = city_view_orientation() / 2;
     if (building_construction_in_progress()) {
         building_construction_get_view_position(&x_start, &y_start);
         y_start -= 30;
         if (blocked) {
-            for (int i = 0; i < 9; i++) {
-                draw_flat_tile(x_start + X_VIEW_OFFSETS[i], y_start + Y_VIEW_OFFSETS[i], COLOR_MASK_RED);
-            }
+            draw_partially_blocked(x_start, y_start, fully_blocked, 9, blocked_tiles);
         } else {
             offset = building_construction_get_start_grid_offset();
             if (offset != reservoir_range_data.last_grid_offset) {
@@ -422,9 +427,7 @@ static void draw_draggable_reservoir(const map_tile *tile, int x, int y)
             tile->grid_offset + RESERVOIR_GRID_OFFSETS[orientation_index], 3, 10, draw_second_reservoir_range);
     }
     if (blocked) {
-        for (int i = 0; i < 9; i++) {
-            draw_flat_tile(x + X_VIEW_OFFSETS[i], y + Y_VIEW_OFFSETS[i], COLOR_MASK_RED);
-        }
+        draw_partially_blocked(x, y, fully_blocked, 9, blocked_tiles);
     } else {
         draw_single_reservoir(x, y, has_water);
         if (draw_later) {
